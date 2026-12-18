@@ -1,0 +1,7 @@
+*
+!Dockerfile
+!docker-entrypoint.sh
+!app.py
+!requirements-deploy.txt
+!static/
+!static/**

@@ -1,0 +1,9 @@
+private/
+*.joblib
+*.pkl
+*.csv
+*.xls
+*.xlsx
+*.xlsm
+mlflow.db
+mlruns/

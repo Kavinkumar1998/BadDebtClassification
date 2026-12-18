@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101b2c">
+  <title>Bad Debt Risk Explorer</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172338;
+      --muted: #738096;
+      --line: #e4e9ef;
+      --paper: #ffffff;
+      --canvas: #f3f6f9;
+      --navy: #101b2c;
+      --green: #157c66;
+      --green-soft: #e6f4ef;
+      --amber: #a36316;
+      --amber-soft: #fff3df;
+      --red: #b44545;
+      --red-soft: #faeaea;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-width: 320px;
+      background: var(--canvas);
+      color: var(--ink);
+      font: 15px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    .shell { max-width: 1180px; margin: 0 auto; padding: 28px 30px 48px; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 30px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark {
+      display: grid; width: 42px; height: 42px; place-items: center;
+      border-radius: 13px; background: var(--navy); color: #a5e1cd; font-weight: 800;
+    }
+    .brand-name { font-size: 15px; font-weight: 750; letter-spacing: -.02em; }
+    .brand-subtitle { color: var(--muted); font-size: 12px; }
+    .service-state {
+      display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px;
+      border: 1px solid var(--line); border-radius: 999px; background: var(--paper);
+      color: var(--muted); font-size: 12px; font-weight: 650;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: #d6993e; }
+    .dot.ready { background: #36a07e; }
+    .page-heading { margin: 0 0 6px; font-size: clamp(24px, 3vw, 34px); letter-spacing: -.04em; }
+    .intro { margin: 0 0 24px; color: var(--muted); }
+    .layout { display: grid; grid-template-columns: minmax(270px, .75fr) minmax(420px, 1.55fr); gap: 20px; align-items: start; }
+    .card { border: 1px solid var(--line); border-radius: 18px; background: var(--paper); box-shadow: 0 8px 24px #17233808; }
+    .search-card { padding: 23px; }
+    .card-kicker { color: var(--green); font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+    h2 { margin: 5px 0 5px; font-size: 19px; letter-spacing: -.025em; }
+    .help { margin: 0 0 20px; color: var(--muted); font-size: 13px; }
+    label { display: block; margin-bottom: 7px; font-size: 12px; font-weight: 700; }
+    input, select {
+      width: 100%; height: 46px; padding: 0 13px; border: 1px solid #d5dce5;
+      border-radius: 10px; outline: none; background: white; color: var(--ink); font: inherit;
+    }
+    input:focus, select:focus { border-color: #3c9b82; box-shadow: 0 0 0 3px #3c9b821a; }
+    button {
+      width: 100%; height: 45px; margin-top: 11px; border: 0; border-radius: 10px;
+      background: var(--navy); color: white; cursor: pointer; font: inherit; font-weight: 700;
+    }
+    button:hover { background: #1c3049; }
+    button:disabled { cursor: wait; opacity: .68; }
+    .message { min-height: 20px; margin: 10px 0 0; color: var(--red); font-size: 12px; }
+    .access-card { max-width: 480px; margin: 46px auto; padding: 28px; }
+    .access-card button { background: var(--green); }
+    .privacy-note { margin: 18px 0 0; color: var(--muted); font-size: 12px; }
+    .results { overflow: hidden; }
+    .empty-state { display: grid; min-height: 270px; place-items: center; padding: 35px; text-align: center; }
+    .empty-icon { display: grid; width: 52px; height: 52px; margin: 0 auto 13px; place-items: center; border-radius: 16px; background: #eef3f6; color: #718198; font-size: 22px; }
+    .empty-state h2 { margin: 0 0 6px; }
+    .empty-state p { max-width: 300px; margin: 0; color: var(--muted); font-size: 13px; }
+    .result-head { display: flex; justify-content: space-between; gap: 15px; padding: 21px 23px; border-bottom: 1px solid var(--line); }
+    .customer-label { color: var(--muted); font-size: 12px; }
+    .customer-id { margin-top: 2px; font-size: 18px; font-weight: 750; }
+    .model-chip { align-self: start; padding: 6px 10px; border-radius: 999px; background: #edf2f7; color: #42526b; font-size: 11px; font-weight: 700; }
+    .score-panel { padding: 21px 23px; border-bottom: 1px solid var(--line); }
+    .score-row { display: flex; align-items: baseline; justify-content: space-between; gap: 15px; }
+    .score-caption { color: var(--muted); font-size: 13px; font-weight: 600; }
+    .score-number { font-size: 35px; font-weight: 800; letter-spacing: -.05em; }
+    .score-number small { color: var(--muted); font-size: 15px; font-weight: 650; }
+    .meter { height: 8px; margin: 10px 0 18px; overflow: hidden; border-radius: 99px; background: #edf0f4; }
+    .meter-fill { width: 0; height: 100%; border-radius: inherit; background: var(--green); transition: width .3s ease; }
+    .meter-fill.bad { background: var(--red); }
+    .ci-box { padding: 13px 15px; border: 1px solid #e8ebef; border-radius: 12px; background: #fafbfd; }
+    .ci-title { color: var(--muted); font-size: 11px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
+    .ci-values { display: flex; justify-content: space-between; margin-top: 4px; font-size: 15px; font-weight: 750; }
+    .ci-note { margin: 5px 0 0; color: var(--muted); font-size: 11px; }
+    .verdict-row { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-top: 16px; }
+    .verdict-label { color: var(--muted); font-size: 13px; }
+    .verdict { padding: 7px 12px; border-radius: 999px; background: var(--green-soft); color: var(--green); font-size: 12px; font-weight: 800; }
+    .verdict.bad { background: var(--red-soft); color: var(--red); }
+    .details { padding: 19px 23px 21px; }
+    .details h3 { margin: 0 0 12px; font-size: 13px; }
+    .detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; }
+    .detail-label { color: var(--muted); font-size: 11px; }
+    .detail-value { overflow-wrap: anywhere; font-size: 13px; font-weight: 650; }
+    .disclaimer { margin: 0; padding: 12px 23px; border-top: 1px solid var(--line); background: #fafbfd; color: #737e8e; font-size: 11px; }
+    .notice { margin-top: 20px; padding: 13px 16px; border: 1px solid #f0dfc0; border-radius: 12px; background: var(--amber-soft); color: #76501d; font-size: 12px; }
+    footer { display: flex; justify-content: space-between; gap: 15px; margin-top: 22px; color: var(--muted); font-size: 11px; }
+    [hidden] { display: none !important; }
+    @media (max-width: 760px) {
+      .shell { padding: 19px 15px 32px; }
+      header { margin-bottom: 25px; }
+      .layout { grid-template-columns: 1fr; }
+      .results { min-height: 230px; }
+      footer { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <div class="brand">
+        <div class="brand-mark">BD</div>
+        <div>
+          <div class="brand-name">Risk Explorer</div>
+          <div class="brand-subtitle">Customer-level model analysis</div>
+        </div>
+      </div>
+      <div class="service-state"><span id="statusDot" class="dot"></span><span id="serviceStatus">Checking model</span></div>
+    </header>
+
+    <main>
+      <section id="accessPanel" class="card access-card">
+        <div class="card-kicker">Restricted demo</div>
+        <h2>Enter the demo access key</h2>
+        <p class="help">Customer records are available only to authorized users.</p>
+        <form id="accessForm">
+          <label for="accessKey">Access key</label>
+          <input id="accessKey" type="password" autocomplete="current-password" required>
+          <button type="submit">Continue</button>
+          <p id="accessMessage" class="message" aria-live="polite"></p>
+        </form>
+        <p class="privacy-note">The key stays in this browser tab and is sent only to this app.</p>
+      </section>
+
+      <section id="workspace" hidden>
+        <h1 class="page-heading">Bad debt risk assessment</h1>
+        <p class="intro">Look up a customer to review the model's risk score, uncertainty interval, and record details.</p>
+        <div class="layout">
+          <section class="card search-card">
+            <div class="card-kicker">Customer lookup</div>
+            <h2>Find a customer</h2>
+            <p class="help">Enter the exact customer ID to fetch the saved record and run the model.</p>
+            <form id="searchForm">
+              <label for="customerSelect">Choose a sample customer</label>
+              <select id="customerSelect">
+                <option value="">Loading sample IDs…</option>
+              </select>
+              <p class="help">Or enter an ID manually below.</p>
+              <label for="customerId">Customer ID</label>
+              <input id="customerId" inputmode="text" autocomplete="off" placeholder="e.g. 123456" required>
+              <button id="searchButton" type="submit">Fetch customer details</button>
+              <p id="searchMessage" class="message" role="status" aria-live="polite"></p>
+            </form>
+          </section>
+
+          <section id="resultCard" class="card results" aria-live="polite">
+            <div class="empty-state">
+              <div>
+                <div class="empty-icon">⌕</div>
+                <h2>Assessment appears here</h2>
+                <p>Fetch a customer record to see the raw risk output, bootstrap interval, and final verdict.</p>
+              </div>
+            </div>
+          </section>
+        </div>
+        <div class="notice"><strong>Exploratory use only.</strong> The notebook's held-out Bad-class precision was 0.18 and recall was 0.64. Do not use this score to make lending or eligibility decisions.</div>
+        <footer>
+          <span>Model: CatBoost · Bad debt is the positive class</span>
+          <button id="signOut" type="button" style="width:auto;height:auto;margin:0;padding:0;background:transparent;color:#738096;font-size:11px">Sign out</button>
+        </footer>
+      </section>
+    </main>
+  </div>
+  <script>
+    const accessPanel = document.getElementById("accessPanel");
+    const workspace = document.getElementById("workspace");
+    const accessForm = document.getElementById("accessForm");
+    const accessMessage = document.getElementById("accessMessage");
+    const searchForm = document.getElementById("searchForm");
+    const searchButton = document.getElementById("searchButton");
+    const searchMessage = document.getElementById("searchMessage");
+    const resultCard = document.getElementById("resultCard");
+    const tokenKey = "riskExplorerAccess";
+    let customerOptionsLoaded = false;
+
+    function showWorkspace() {
+      accessPanel.hidden = true;
+      workspace.hidden = false;
+      document.getElementById("customerId").focus();
+      loadCustomerOptions();
+    }
+
+    async function loadCustomerOptions() {
+      if (customerOptionsLoaded) return;
+      const select = document.getElementById("customerSelect");
+      try {
+        const response = await fetch("/api/customer-options", {
+          headers: { "Authorization": `Bearer ${sessionStorage.getItem(tokenKey) || ""}` }
+        });
+        const body = await response.json();
+        if (!response.ok) {
+          if (response.status === 401) {
+            sessionStorage.removeItem(tokenKey);
+            workspace.hidden = true;
+            accessPanel.hidden = false;
+            accessMessage.textContent = "Access key was not accepted. Please try again.";
+          } else {
+            select.innerHTML = '<option value="">Enter a customer ID manually</option>';
+          }
+          return;
+        }
+        select.innerHTML = '<option value="">Select a sample customer</option>';
+        body.customer_ids.forEach(id => {
+          const option = document.createElement("option");
+          option.value = id;
+          option.textContent = id;
+          select.appendChild(option);
+        });
+        customerOptionsLoaded = true;
+      } catch {
+        select.innerHTML = '<option value="">Enter a customer ID manually</option>';
+      }
+    }
+
+    function escapeText(value) {
+      return String(value).replace(/[&<>"']/g, char => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      })[char]);
+    }
+
+    function renderResult(data) {
+      const score = data.raw_risk_score * 100;
+      const lower = data.confidence_interval.lower * 100;
+      const upper = data.confidence_interval.upper * 100;
+      const isBad = data.verdict === "Bad";
+      const details = data.details.length
+        ? data.details.map(item => `<div><div class="detail-label">${escapeText(item.label)}</div><div class="detail-value">${escapeText(item.value)}</div></div>`).join("")
+        : '<div class="detail-label">No displayable profile fields.</div>';
+      resultCard.innerHTML = `
+        <div class="result-head">
+          <div><div class="customer-label">Customer record</div><div class="customer-id">${escapeText(data.customer_id)}</div></div>
+          <div class="model-chip">${escapeText(data.model_name)} model</div>
+        </div>
+        <div class="score-panel">
+          <div class="score-row"><div class="score-caption">Raw risk score · uncalibrated Bad-class output</div><div class="score-number">${score.toFixed(1)}<small>%</small></div></div>
+          <div class="meter"><div class="meter-fill ${isBad ? "bad" : ""}" style="width:${Math.max(0, Math.min(100, score))}%"></div></div>
+          <div class="ci-box">
+            <div class="ci-title">95% bootstrap uncertainty interval</div>
+            <div class="ci-values"><span>${lower.toFixed(1)}%</span><span>${upper.toFixed(1)}%</span></div>
+            <p class="ci-note">Percentile range across bootstrap model refits. This is model variation, not a calibrated coverage guarantee.</p>
+          </div>
+          <div class="verdict-row"><span class="verdict-label">Final verdict · 50% model threshold</span><span class="verdict ${isBad ? "bad" : ""}">${escapeText(data.verdict)} debt</span></div>
+        </div>
+        <div class="details"><h3>Customer details</h3><div class="detail-grid">${details}</div></div>
+        <p class="disclaimer">${escapeText(data.disclaimer)}</p>`;
+    }
+
+    async function checkStatus() {
+      const statusText = document.getElementById("serviceStatus");
+      const statusDot = document.getElementById("statusDot");
+      try {
+        const response = await fetch("/api/status");
+        const state = await response.json();
+        const ready = state.model_installed && state.customer_data_installed;
+        statusText.textContent = ready ? "Model ready" : "Setup required";
+        statusDot.classList.toggle("ready", ready);
+        if (!state.auth_required) {
+          sessionStorage.removeItem(tokenKey);
+          showWorkspace();
+        } else if (sessionStorage.getItem(tokenKey)) {
+          showWorkspace();
+        }
+      } catch {
+        statusText.textContent = "Status unavailable";
+      }
+    }
+
+    accessForm.addEventListener("submit", event => {
+      event.preventDefault();
+      const token = document.getElementById("accessKey").value;
+      if (!token) return;
+      sessionStorage.setItem(tokenKey, token);
+      accessMessage.textContent = "";
+      showWorkspace();
+    });
+
+    document.getElementById("customerSelect").addEventListener("change", event => {
+      const selectedId = event.target.value;
+      if (selectedId) document.getElementById("customerId").value = selectedId;
+    });
+
+    searchForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      const customerId = document.getElementById("customerId").value.trim();
+      if (!customerId) return;
+      searchButton.disabled = true;
+      searchButton.textContent = "Fetching customer…";
+      searchMessage.textContent = "";
+      try {
+        const response = await fetch(`/api/customers/${encodeURIComponent(customerId)}`, {
+          headers: { "Authorization": `Bearer ${sessionStorage.getItem(tokenKey) || ""}` }
+        });
+        const body = await response.json();
+        if (!response.ok) {
+          if (response.status === 401) {
+            sessionStorage.removeItem(tokenKey);
+            workspace.hidden = true;
+            accessPanel.hidden = false;
+            accessMessage.textContent = "Access key was not accepted. Please try again.";
+          } else {
+            throw new Error(body.detail || "Could not fetch the customer.");
+          }
+          return;
+        }
+        renderResult(body);
+      } catch (error) {
+        searchMessage.textContent = error.message || "The request failed.";
+      } finally {
+        searchButton.disabled = false;
+        searchButton.textContent = "Fetch customer details";
+      }
+    });
+
+    document.getElementById("signOut").addEventListener("click", () => {
+      sessionStorage.removeItem(tokenKey);
+      workspace.hidden = true;
+      accessPanel.hidden = false;
+      document.getElementById("accessKey").value = "";
+    });
+
+    checkStatus();
+  </script>
+</body>
+</html>
