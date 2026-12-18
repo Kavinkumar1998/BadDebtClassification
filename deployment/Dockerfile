@@ -17,7 +17,9 @@ RUN pip install --no-cache-dir -r requirements-deploy.txt
 COPY app.py .
 COPY static ./static
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint
-RUN chmod 755 /usr/local/bin/docker-entrypoint && mkdir -p /app/private
+RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint \
+    && chmod 755 /usr/local/bin/docker-entrypoint \
+    && mkdir -p /app/private
 
 EXPOSE 8000
 ENTRYPOINT ["docker-entrypoint"]

@@ -1,0 +1,7 @@
+*
+!deployment/
+!deployment/app.py
+!deployment/requirements-deploy.txt
+!deployment/docker-entrypoint.sh
+!deployment/static/
+!deployment/static/**
