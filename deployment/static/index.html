@@ -66,9 +66,6 @@
     button:hover { background: #1c3049; }
     button:disabled { cursor: wait; opacity: .68; }
     .message { min-height: 20px; margin: 10px 0 0; color: var(--red); font-size: 12px; }
-    .access-card { max-width: 480px; margin: 46px auto; padding: 28px; }
-    .access-card button { background: var(--green); }
-    .privacy-note { margin: 18px 0 0; color: var(--muted); font-size: 12px; }
     .results { overflow: hidden; }
     .empty-state { display: grid; min-height: 270px; place-items: center; padding: 35px; text-align: center; }
     .empty-icon { display: grid; width: 52px; height: 52px; margin: 0 auto 13px; place-items: center; border-radius: 16px; background: #eef3f6; color: #718198; font-size: 22px; }
@@ -126,27 +123,14 @@
     </header>
 
     <main>
-      <section id="accessPanel" class="card access-card">
-        <div class="card-kicker">Restricted demo</div>
-        <h2>Enter the demo access key</h2>
-        <p class="help">Customer records are available only to authorized users.</p>
-        <form id="accessForm">
-          <label for="accessKey">Access key</label>
-          <input id="accessKey" type="password" autocomplete="current-password" required>
-          <button type="submit">Continue</button>
-          <p id="accessMessage" class="message" aria-live="polite"></p>
-        </form>
-        <p class="privacy-note">The key stays in this browser tab and is sent only to this app.</p>
-      </section>
-
-      <section id="workspace" hidden>
+      <section id="workspace">
         <h1 class="page-heading">Bad debt risk assessment</h1>
-        <p class="intro">Look up a customer to review the model's risk score, uncertainty interval, and record details.</p>
+        <p class="intro">Explore synthetic demo customers with the trained model. Predictions are for demonstration only.</p>
         <div class="layout">
           <section class="card search-card">
             <div class="card-kicker">Customer lookup</div>
             <h2>Find a customer</h2>
-            <p class="help">Enter the exact customer ID to fetch the saved record and run the model.</p>
+            <p class="help">Choose a generated demo profile or enter its ID to run the model.</p>
             <form id="searchForm">
               <label for="customerSelect">Choose a sample customer</label>
               <select id="customerSelect">
@@ -154,8 +138,8 @@
               </select>
               <p class="help">Or enter an ID manually below.</p>
               <label for="customerId">Customer ID</label>
-              <input id="customerId" inputmode="text" autocomplete="off" placeholder="e.g. 123456" required>
-              <button id="searchButton" type="submit">Fetch customer details</button>
+              <input id="customerId" inputmode="text" autocomplete="off" placeholder="e.g. DEMO-001" required>
+              <button id="searchButton" type="submit" disabled>Fetch customer details</button>
               <p id="searchMessage" class="message" role="status" aria-live="polite"></p>
             </form>
           </section>
@@ -170,50 +154,29 @@
             </div>
           </section>
         </div>
-        <div class="notice"><strong>Exploratory use only.</strong> The notebook's held-out Bad-class precision was 0.18 and recall was 0.64. Do not use this score to make lending or eligibility decisions.</div>
+        <div class="notice"><strong>Synthetic demo data.</strong> Customer profiles are generated for demonstration. Model outputs are exploratory and must not be used for lending or eligibility decisions.</div>
         <footer>
           <span>Model: CatBoost · Bad debt is the positive class</span>
-          <button id="signOut" type="button" style="width:auto;height:auto;margin:0;padding:0;background:transparent;color:#738096;font-size:11px">Sign out</button>
+          <a href="/admin" style="color:inherit">Admin model upload</a>
         </footer>
       </section>
     </main>
   </div>
   <script>
-    const accessPanel = document.getElementById("accessPanel");
-    const workspace = document.getElementById("workspace");
-    const accessForm = document.getElementById("accessForm");
-    const accessMessage = document.getElementById("accessMessage");
     const searchForm = document.getElementById("searchForm");
     const searchButton = document.getElementById("searchButton");
     const searchMessage = document.getElementById("searchMessage");
     const resultCard = document.getElementById("resultCard");
-    const tokenKey = "riskExplorerAccess";
     let customerOptionsLoaded = false;
-
-    function showWorkspace() {
-      accessPanel.hidden = true;
-      workspace.hidden = false;
-      document.getElementById("customerId").focus();
-      loadCustomerOptions();
-    }
 
     async function loadCustomerOptions() {
       if (customerOptionsLoaded) return;
       const select = document.getElementById("customerSelect");
       try {
-        const response = await fetch("/api/customer-options", {
-          headers: { "Authorization": `Bearer ${sessionStorage.getItem(tokenKey) || ""}` }
-        });
+        const response = await fetch("/api/customer-options");
         const body = await response.json();
         if (!response.ok) {
-          if (response.status === 401) {
-            sessionStorage.removeItem(tokenKey);
-            workspace.hidden = true;
-            accessPanel.hidden = false;
-            accessMessage.textContent = "Access key was not accepted. Please try again.";
-          } else {
-            select.innerHTML = '<option value="">Enter a customer ID manually</option>';
-          }
+          select.innerHTML = '<option value="">Model upload required</option>';
           return;
         }
         select.innerHTML = '<option value="">Select a sample customer</option>';
@@ -268,28 +231,17 @@
       try {
         const response = await fetch("/api/status");
         const state = await response.json();
-        const ready = state.model_installed && state.customer_data_installed;
-        statusText.textContent = ready ? "Model ready" : "Setup required";
+        const ready = state.model_installed;
+        statusText.textContent = ready ? "Model ready" : "Model upload required";
         statusDot.classList.toggle("ready", ready);
-        if (!state.auth_required) {
-          sessionStorage.removeItem(tokenKey);
-          showWorkspace();
-        } else if (sessionStorage.getItem(tokenKey)) {
-          showWorkspace();
-        }
+        searchButton.disabled = !ready;
+        if (ready) loadCustomerOptions();
+        else document.getElementById("customerSelect").innerHTML =
+          '<option value="">Model upload required</option>';
       } catch {
         statusText.textContent = "Status unavailable";
       }
     }
-
-    accessForm.addEventListener("submit", event => {
-      event.preventDefault();
-      const token = document.getElementById("accessKey").value;
-      if (!token) return;
-      sessionStorage.setItem(tokenKey, token);
-      accessMessage.textContent = "";
-      showWorkspace();
-    });
 
     document.getElementById("customerSelect").addEventListener("change", event => {
       const selectedId = event.target.value;
@@ -304,21 +256,9 @@
       searchButton.textContent = "Fetching customer…";
       searchMessage.textContent = "";
       try {
-        const response = await fetch(`/api/customers/${encodeURIComponent(customerId)}`, {
-          headers: { "Authorization": `Bearer ${sessionStorage.getItem(tokenKey) || ""}` }
-        });
+        const response = await fetch(`/api/customers/${encodeURIComponent(customerId)}`);
         const body = await response.json();
-        if (!response.ok) {
-          if (response.status === 401) {
-            sessionStorage.removeItem(tokenKey);
-            workspace.hidden = true;
-            accessPanel.hidden = false;
-            accessMessage.textContent = "Access key was not accepted. Please try again.";
-          } else {
-            throw new Error(body.detail || "Could not fetch the customer.");
-          }
-          return;
-        }
+        if (!response.ok) throw new Error(body.detail || "Could not fetch the customer.");
         renderResult(body);
       } catch (error) {
         searchMessage.textContent = error.message || "The request failed.";
@@ -326,13 +266,6 @@
         searchButton.disabled = false;
         searchButton.textContent = "Fetch customer details";
       }
-    });
-
-    document.getElementById("signOut").addEventListener("click", () => {
-      sessionStorage.removeItem(tokenKey);
-      workspace.hidden = true;
-      accessPanel.hidden = false;
-      document.getElementById("accessKey").value = "";
     });
 
     checkStatus();

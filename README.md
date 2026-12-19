@@ -1,5 +1,5 @@
 # Bad Debt Risk Explorer
 
-The frontend sends a customer ID to the FastAPI app. The app finds that customer's record, prepares its features, and passes them through the trained CatBoost model to estimate the risk of bad debt.
+The frontend offers six synthetic demo customer IDs. The FastAPI app creates the selected profile's features and passes them through the saved preprocessing and feature-selection steps before scoring it with the trained CatBoost model.
 
-The app also runs the record through bootstrap model refits to calculate a 95% prediction interval. It returns the customer details, raw risk score, interval, and a verdict: **Bad** at a score of 0.5 or higher; otherwise **Good**. The frontend displays these results.
+The app also scores the profile with bootstrap model refits to calculate a 95% interval. It displays the profile, raw risk score, interval, and verdict: **Bad** at 0.5 or higher; otherwise **Good**. The demo profiles are synthetic; the trained model artifact must be installed at runtime for predictions.

@@ -20,7 +20,6 @@ BASE_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = BASE_DIR.parent
 PRIVATE_DIR = Path(os.environ.get("PRIVATE_DATA_DIR", PROJECT_DIR / "private"))
 MODEL_PATH = Path(os.environ.get("MODEL_PATH", PRIVATE_DIR / "model.joblib"))
-CUSTOMERS_PATH = Path(os.environ.get("CUSTOMERS_PATH", PRIVATE_DIR / "customers.csv"))
 MAX_UPLOAD_BYTES = 512 * 1024 * 1024
 DETAIL_FIELDS = {
     "RISK_SCORE": "Existing risk score",
@@ -69,6 +68,40 @@ def _private_path(path: Path) -> bool:
         return False
 
 
+def _make_demo_customers(bundle: dict[str, Any]) -> pd.DataFrame:
+    profiles = [
+        (250, 0, 0, 0, 0, 0),
+        (450, 0, 1, 2, 0, 0),
+        (550, 250, 2, 4, 0, 0),
+        (700, 1500, 3, 7, 1, 0),
+        (850, 5000, 5, 12, 2, 1),
+        (1000, 0, 0, 0, 0, 0),
+    ]
+    feature_columns = bundle["feature_columns"]
+    categorical_columns = bundle["categorical_columns"]
+    rows = []
+    for index, values in enumerate(profiles, start=1):
+        row = {column: 0.0 for column in feature_columns}
+        for column in categorical_columns:
+            row[column] = "Synthetic demo"
+        for column, value in zip(
+            (
+                "RISK_SCORE",
+                "DEFAULT_AMT",
+                "ENQUIRIES_6M",
+                "ENQUIRIES_12M",
+                "DEROGATORIES",
+                "DEFAULTS_12M",
+            ),
+            values,
+        ):
+            if column in row:
+                row[column] = value
+        row["Customer"] = f"DEMO-{index:03d}"
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
 def _get_bundle() -> tuple[dict[str, Any], pd.DataFrame]:
     global _bundle_cache
     if _bundle_cache is not None:
@@ -76,14 +109,13 @@ def _get_bundle() -> tuple[dict[str, Any], pd.DataFrame]:
     with _bundle_lock:
         if _bundle_cache is not None:
             return _bundle_cache
-        if not MODEL_PATH.is_file() or not CUSTOMERS_PATH.is_file():
+        if not MODEL_PATH.is_file():
             raise HTTPException(
                 status_code=503,
-                detail="Private model and customer data are not installed yet.",
+                detail="The trained model is not installed yet.",
             )
         try:
             bundle = joblib.load(MODEL_PATH)
-            customers = pd.read_csv(CUSTOMERS_PATH, dtype={"Customer": "string"})
             required = {
                 "model",
                 "preprocessor",
@@ -95,37 +127,18 @@ def _get_bundle() -> tuple[dict[str, Any], pd.DataFrame]:
             }
             if not isinstance(bundle, dict) or not required.issubset(bundle):
                 raise ValueError("Model artifact is missing required fields.")
-            if "Customer" not in customers.columns:
-                raise ValueError("Customer data is missing the Customer column.")
-            if customers["Customer"].duplicated().any():
-                raise ValueError("Customer data contains duplicate IDs.")
+            customers = _make_demo_customers(bundle)
         except (OSError, EOFError, ValueError, KeyError, ImportError, AttributeError, pd.errors.ParserError):
-            LOGGER.exception("Could not load the private model/customer artifacts.")
+            LOGGER.exception("Could not load the trained model artifact.")
             raise HTTPException(
                 status_code=503,
-                detail="Private model or customer data could not be loaded. Check server logs.",
+                detail="The trained model could not be loaded. Check server logs.",
             ) from None
         _bundle_cache = (bundle, customers)
         return _bundle_cache
 
 
-def _local_unauthenticated_allowed(request: Request) -> bool:
-    enabled = os.environ.get("ALLOW_LOCAL_UNAUTHENTICATED", "").casefold()
-    return (
-        enabled in {"1", "true", "yes"}
-        and request.client is not None
-        and request.client.host in {"127.0.0.1", "::1"}
-    )
-
-
-def _require_bearer(
-    header: str | None,
-    env_name: str,
-    request: Request | None = None,
-    allow_local: bool = False,
-) -> None:
-    if allow_local and request is not None and _local_unauthenticated_allowed(request):
-        return
+def _require_bearer(header: str | None, env_name: str) -> None:
     expected = os.environ.get(env_name, "")
     if not expected:
         raise HTTPException(status_code=503, detail=f"{env_name} is not configured.")
@@ -224,31 +237,23 @@ def home() -> FileResponse:
     return FileResponse(BASE_DIR / "static" / "index.html")
 
 
+@app.get("/admin")
+def admin() -> FileResponse:
+    return FileResponse(BASE_DIR / "static" / "admin.html")
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
 @app.get("/api/status")
-def status(request: Request) -> dict[str, bool]:
-    return {
-        "model_installed": MODEL_PATH.is_file(),
-        "customer_data_installed": CUSTOMERS_PATH.is_file(),
-        "auth_required": not _local_unauthenticated_allowed(request),
-    }
+def status() -> dict[str, bool]:
+    return {"model_installed": MODEL_PATH.is_file()}
 
 
 @app.get("/api/customer-options")
-def customer_options(
-    request: Request,
-    authorization: str | None = Header(default=None),
-) -> dict[str, list[str]]:
-    _require_bearer(
-        authorization,
-        "APP_ACCESS_TOKEN",
-        request=request,
-        allow_local=True,
-    )
+def customer_options() -> dict[str, list[str]]:
     _, customers = _get_bundle()
     customer_ids = [
         _normalize_customer_id(value)
@@ -260,15 +265,7 @@ def customer_options(
 @app.get("/api/customers/{customer_id}")
 def customer_prediction(
     customer_id: str,
-    request: Request,
-    authorization: str | None = Header(default=None),
 ) -> dict[str, Any]:
-    _require_bearer(
-        authorization,
-        "APP_ACCESS_TOKEN",
-        request=request,
-        allow_local=True,
-    )
     bundle, customers = _get_bundle()
     normalized_id = _normalize_customer_id(customer_id)
     matches = customers.loc[customers["Customer"].map(_normalize_customer_id) == normalized_id]
@@ -301,18 +298,6 @@ async def upload_model(
 ) -> dict[str, int | str]:
     _require_bearer(authorization, "ARTIFACT_UPLOAD_TOKEN")
     uploaded_bytes = await _save_upload(request, MODEL_PATH)
-    global _bundle_cache
-    _bundle_cache = None
-    return {"status": "uploaded", "bytes": uploaded_bytes}
-
-
-@app.put("/api/admin/customers", status_code=200)
-async def upload_customers(
-    request: Request,
-    authorization: str | None = Header(default=None),
-) -> dict[str, int | str]:
-    _require_bearer(authorization, "ARTIFACT_UPLOAD_TOKEN")
-    uploaded_bytes = await _save_upload(request, CUSTOMERS_PATH)
     global _bundle_cache
     _bundle_cache = None
     return {"status": "uploaded", "bytes": uploaded_bytes}
